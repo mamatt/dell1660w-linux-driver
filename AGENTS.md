@@ -103,6 +103,13 @@ contraints.
   le backend attend le timeout puis délègue quand même (le job échouera,
   CUPS réessaie). `add` choisit `hbpl://` si le backend est installé,
   sinon `socket://` + avertissement.
+- **Piège d'invocation CUPS (bug corrigé 2026-12-07)** : dans un backend,
+  **`$1` = ID du job, PAS l'URI** — l'URI est dans l'env `DEVICE_URI`
+  (et `$2` en copie). La v1 du script lisait `$1` → il sondait `http://<jobid>/`
+  pendant les 90 s de timeout, puis « marchait » par hasard car le backend
+  socket lit `DEVICE_URI` sans vérifier le schéma. Le script doit donc :
+  lire `DEVICE_URI` (repli : chercher `*://*` dans `$@`), et à la délégation
+  exporter `DEVICE_URI=socket://IP:port` ET remplacer `$2` s'il est `hbpl://`.
 - **Le « wake up » du pilote HBPLv1.0_Plus (macos2) n'est PAS un check de
   statut** (vérifié dans le code : aucun réseau/attente ; README qui l'avoue).
   Ne pas basculer sur ce pilote pour la fiabilité ; uniquement si besoin de

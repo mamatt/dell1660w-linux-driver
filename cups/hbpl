@@ -23,14 +23,22 @@
 TIMEOUT="${HBPL_TIMEOUT:-90}"    # délai max d'attente « Ready » (secondes)
 INTERVAL="${HBPL_INTERVAL:-5}"   # intervalle de sondage (secondes)
 
-uri="${1:-${DEVICE_URI:-}}"
+# ATTENTION : sous CUPS, $1 = ID du job, PAS l'URI. L'URI est dans
+# DEVICE_URI (env). $1 n'est qu'un repli pour les tests à la main.
+uri="${DEVICE_URI:-}"
+if [ -z "$uri" ]; then
+    for a in "$@"; do
+        case "$a" in *://*) uri="$a"; break ;; esac
+    done
+fi
 [ -n "$uri" ] || { echo "hbpl: URI manquante" >&2; exit 7; }
 rest="${uri#*://}"
 ip="${rest%%[:/?]*}"
 port="${rest#*:}"
-[ "$port" = "$rest" ] && port=9100     # pas de port précisé → 9100
+[ "$port" = "$rest" ] && port=9100     # pas de port précisés → 9100
 port="${port%%[/?]*}"
 
+jobid="${1:-?}"    # sous CUPS, $1 = ID du job
 log() { logger -t "hbpl-backend" "$*" 2>/dev/null || true; }
 
 if [ -n "$ip" ] && command -v curl >/dev/null 2>&1; then
@@ -46,17 +54,24 @@ if [ -n "$ip" ] && command -v curl >/dev/null 2>&1; then
         case "$st" in
             Ready*) break ;;
         esac
-        log "job ${JOB_ID:-?} (${PRINTER:-?}) : « ${st} » — attente Ready…"
+        log "job ${jobid} (${PRINTER:-?}) : « ${st} » — attente Ready…"
         sleep "$INTERVAL"
     done
-    log "job ${JOB_ID:-?} (${PRINTER:-?}) : envoi après attente, statut = « ${st} »"
+    log "job ${jobid} (${PRINTER:-?}) : envoi après attente, statut = « ${st} »"
     if [ "${HBPL_DRYRUN:-0}" = "1" ]; then
         echo "hbpl: dryrun — ip=$ip port=$port statut=« $st » (rien n'est envoyé)"
         exit 0
     fi
 fi
 
-# Délégation au backend socket d'origine (le stdin du job est hérité).
+# Délégation au backend socket (le stdin du job est hérité).
+# Sous CUPS, $2 contient l'URI (hbpl://…) et l'env DEVICE_URI aussi :
+# on les remplace tous les deux par l'URI socket:// correspondante.
+export DEVICE_URI="socket://${ip}:${port}"
 args=("$@")
-args[0]="socket://${ip}:${port}"
+if [ ${#args[@]} -ge 2 ]; then
+    case "${args[1]}" in
+        hbpl://*) args[1]="socket://${ip}:${port}" ;;
+    esac
+fi
 exec /usr/lib/cups/backend/socket "${args[@]}"
