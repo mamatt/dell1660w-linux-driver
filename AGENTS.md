@@ -110,10 +110,30 @@ contraints.
   socket lit `DEVICE_URI` sans vérifier le schéma. Le script doit donc :
   lire `DEVICE_URI` (repli : chercher `*://*` dans `$@`), et à la délégation
   exporter `DEVICE_URI=socket://IP:port` ET remplacer `$2` s'il est `hbpl://`.
+- **Logique 3 états du backend (2026-12-07)** : web vivant → attendre
+  « Ready » ; web mort + 9100 ouvert → **veille** : envoi direct (les
+  données sur 9100 réveillent la machine) ; web mort + 9100 fermé →
+  éteinte/veille profonde : timeout puis délégation quand même.
 - **Le « wake up » du pilote HBPLv1.0_Plus (macos2) n'est PAS un check de
   statut** (vérifié dans le code : aucun réseau/attente ; README qui l'avoue).
   Ne pas basculer sur ce pilote pour la fiabilité ; uniquement si besoin de
   1200 dpi / duplex / draft (gcc+make+psicc, non paqueté).
+
+## Noir et blanc (vérifié 2026-12-07)
+- Le N/B se pilote par l'option PPD **`ColorMode`** (foomatic) :
+  `ColorMode=Monochrome` → `foo2hbpl1-wrapper` **sans** `-c` → gs
+  `pgmraw` → noir pur. `ColorMode=Color` → `-c` + `pamcmyk32`.
+  Vérifier dans le journal : `journalctl | grep foo2hbpl1-wrapper`
+  (présence/absence de `-c`).
+- L'attribut IPP **`print-color-mode=monochrome`** (nom exact, minuscules,
+  avec tirets) est mappé automatiquement par CUPS/libppd vers
+  `ColorMode=Monochrome` (présets auto depuis l'option `ColorMode` du PPD).
+  **`PrintColorMode=...` (camelCase, vieux nom) est IGNORÉ** — c'est
+  probablement ce que certains clients GUI envoient → N/B demandé mais
+  imprimé en couleur.
+- L'outil expose `--mono`/`--color` sur `print`/`test` (→ `ColorMode=…`).
+- La queue a `ColorMode=Color` par défaut (PPD : Monochrome) ; ne pas
+  changer sans demander.
 
 ## Style
 - Commentaires/CLI en **français**. Garder les messages courts et actionnables.

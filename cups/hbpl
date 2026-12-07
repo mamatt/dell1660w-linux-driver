@@ -41,20 +41,35 @@ port="${port%%[/?]*}"
 jobid="${1:-?}"    # sous CUPS, $1 = ID du job
 log() { logger -t "hbpl-backend" "$*" 2>/dev/null || true; }
 
+# Statut web (colonne Details de events.htm) ; vide si web injoignable.
+web_status() {
+    curl -s --max-time 5 "http://$ip/status/events.htm" 2>/dev/null \
+         | tr '\n' ' ' \
+         | grep -oE '<font size=-1>[^<]*</font>' \
+         | sed -E 's/<[^>]+>//g' | awk 'NF' | tail -1 \
+         | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//'
+}
+# Port 9100 ouvert ? (la machine en VEILLE l'entend : l'envoi du job
+# la réveille ; en veille PROFONDE ou éteinte il est fermé).
+port_open() {
+    (exec 3<>"/dev/tcp/$ip/$port") 2>/dev/null && { exec 3>&- 3<&-; return 0; }
+    return 1
+}
+
 if [ -n "$ip" ] && command -v curl >/dev/null 2>&1; then
     deadline=$(( $(date +%s) + TIMEOUT ))
     st="injoignable"
-    while [ "$(date +%s)" -lt "$deadline" ]; do
-        raw=$(curl -s --max-time 5 "http://$ip/status/events.htm" 2>/dev/null \
-             | tr '\n' ' ' \
-             | grep -oE '<font size=-1>[^<]*</font>' \
-             | sed -E 's/<[^>]+>//g' | awk 'NF' | tail -1 \
-             | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-        [ -n "$raw" ] && st="$raw"
-        case "$st" in
-            Ready*) break ;;
-        esac
-        log "job ${jobid} (${PRINTER:-?}) : « ${st} » — attente Ready…"
+    while :; do
+        raw=$(web_status)
+        if [ -n "$raw" ]; then
+            st="$raw"                       # web vivant : on attend le Ready
+        elif port_open; then
+            st="veille (9100 ouvert) — envoi direct"
+            break                           # l'envoi du job réveille la machine
+        fi
+        case "$st" in Ready*) break ;; esac
+        [ "$(date +%s)" -ge "$deadline" ] && break
+        log "job ${jobid} (${PRINTER:-?}) : « ${st} » — attente…"
         sleep "$INTERVAL"
     done
     log "job ${jobid} (${PRINTER:-?}) : envoi après attente, statut = « ${st} »"

@@ -88,8 +88,8 @@ Vous pouvez aussi utiliser le lanceur : `./bin/dell1660w add --ip …`
 | `drivers` | Lister les stratégies de pilote. |
 | `discover [--ip IP] [--timeout N]` | Trouver l'imprimante sur le réseau. |
 | `add --ip IP [--uri URI] [--driver …] [--name N] [--location L] [--desc D] [--no-default] [--no-share] [--test]` | Configurer l'imprimante dans CUPS (Wi-Fi). |
-| `print FICHIER… [-n N] [-d QUEUE] [-t TITRE] [--media a4] [--sides …] [-o opt] [--no-wait] [--wait-timeout N]` | Imprimer des fichiers (attend « Ready » par défaut). |
-| `test [-d QUEUE] [-n N] [--no-wait] [--wait-timeout N]` | Imprimer une page de test (barres couleur CMJN). |
+| `print FICHIER… [-n N] [-d QUEUE] [-t TITRE] [--media a4] [--sides …] [--mono\|--color] [-o opt] [--no-wait] [--wait-timeout N]` | Imprimer des fichiers (attend « Ready » par défaut). |
+| `test [-d QUEUE] [-n N] [--mono\|--color] [--no-wait] [--wait-timeout N]` | Imprimer une page de test (barres couleur CMJN). |
 | `wake [--ip IP] [--timeout N]` | Attendre que l'imprimante annonce « Ready » (démarrage/réveil). |
 | `status [-d QUEUE]` | État des imprimantes + jobs. |
 | `cancel JOB\|--all [-d QUEUE]` | Annuler des jobs. |
@@ -98,6 +98,20 @@ Vous pouvez aussi utiliser le lanceur : `./bin/dell1660w add --ip …`
 
 Options d'impression courantes : `-n` (copies), `--media a4|letter`,
 `--sides two-sided-long-edge`, `-o print-quality=high`, `-o page-range=1-3`.
+
+### Noir et blanc (économiser le toner couleur)
+
+- **Via l'outil** : `--mono` (ou `--color` pour forcer l'inverse) :
+  ```bash
+  python3 -m dell1660w print rapport.pdf --mono
+  ```
+  Cela passe l'option PPD `ColorMode=Monochrome` : le filtre `foo2hbpl1`
+  est appelé **sans** `-c` → rendu **noir pur** (pgmraw).
+- **Depuis la GUI** (Chrome, GNOME…) : le « noir et blanc » du dialogue
+  d'impression envoie l'attribut IPP `print-color-mode=monochrome` ; CUPS
+  le mappe automatiquement vers `ColorMode=Monochrome` (vérifié). Si une
+  application ne le respecte pas, elle utilise un autre attribut :
+  forcer alors via la ligne de commande avec `--mono`.
 
 ---
 
@@ -147,6 +161,15 @@ Le backend « hbpl » (`cups/hbpl`, installé dans
 `/usr/lib/cups/backend/hbpl`) rend l'attente « Ready » **systémique** :
 toutes les applications (Chrome, GNOME, `lp`) attendent que l'imprimante
 soit prête avant l'envoi, et plus seulement l'outil `dell1660w`.
+
+Logique d'attente du backend (3 états) :
+- **web vivant** (`http://IP/status/events.htm`) → attend « Ready »
+  (démarrage / calibration, ~30-90 s) ;
+- **web mort mais port 9100 ouvert** → la machine est en **veille** :
+  envoi immédiat (les données reçues sur 9100 la réveillent) ;
+- **web mort et 9100 fermé** → éteinte ou veille profonde : attend le
+  timeout (`HBPL_TIMEOUT`, 90 s) puis délègue quand même (le job échouera
+  et CUPS réessaiera).
 
 - **Port brut `9100`** (`socket://`) : le plus fiable pour cette imprimante.
   C'est le mode classique « raw » des imprimantes réseau.

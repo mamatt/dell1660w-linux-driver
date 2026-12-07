@@ -107,6 +107,11 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("-t", "--title", default=None, help="Titre du job.")
     s.add_argument("--media", default=None, help="Format papier (ex. a4, letter).")
     s.add_argument("--sides", default=None, choices=["one-sided", "two-sided-long-edge", "two-sided-short-edge"])
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--mono", action="store_true",
+                   help="Forcer le noir et blanc (ColorMode=Monochrome).")
+    g.add_argument("--color", action="store_true",
+                   help="Forcer la couleur (ColorMode=Color).")
     s.add_argument("-o", "--opt", action="append", default=[],
                    help="Option CUPS supplémentaire (ex. print-quality=high). Répétable.")
     s.add_argument("--no-wait", action="store_true",
@@ -118,6 +123,11 @@ def _build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("test", help="Imprimer une page de test (couleurs).")
     s.add_argument("-d", "--dest", default=None)
     s.add_argument("-n", "--copies", type=int, default=1)
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--mono", action="store_true",
+                   help="Forcer le noir et blanc (ColorMode=Monochrome).")
+    g.add_argument("--color", action="store_true",
+                   help="Forcer la couleur (ColorMode=Color).")
     s.add_argument("--no-wait", action="store_true",
                    help="Ne pas attendre l'état « Ready » avant d'envoyer.")
     s.add_argument("--wait-timeout", type=int, default=DEFAULT_READY_TIMEOUT,
@@ -250,6 +260,16 @@ def cmd_add(args) -> int:
     return 0
 
 
+def _color_options(args) -> List[str]:
+    """Options couleur/noir-et-blanc (option PPD ColorMode du pilote)."""
+    opts = list(getattr(args, "opt", []) or [])
+    if getattr(args, "mono", False):
+        opts.append("ColorMode=Monochrome")
+    elif getattr(args, "color", False):
+        opts.append("ColorMode=Color")
+    return opts
+
+
 def cmd_print(args) -> int:
     dest = find_or_use(args.dest)
     if not args.no_wait:
@@ -261,7 +281,7 @@ def cmd_print(args) -> int:
         title=args.title,
         media=args.media,
         sides=args.sides,
-        extra_options=args.opt,
+        extra_options=_color_options(args),
     )
     return 0
 
@@ -270,7 +290,7 @@ def cmd_test(args) -> int:
     dest = find_or_use(args.dest)
     if not args.no_wait:
         _ensure_ready(dest, timeout=args.wait_timeout)
-    test_page(dest=dest, copies=args.copies)
+    test_page(dest=dest, copies=args.copies, extra_options=_color_options(args))
     return 0
 
 

@@ -97,11 +97,13 @@ def print_files(
     info("Suivi avec : lpstat -o   (ou  python3 -m dell1660w status)")
 
 
-def test_page(dest: Optional[str] = None, copies: int = 1) -> None:
+def test_page(dest: Optional[str] = None, copies: int = 1,
+              extra_options: Optional[Sequence[str]] = None) -> None:
     """Générer et imprimer la page de test PS."""
     path = _write_test_ps()
     try:
-        print_files([path], dest=dest, copies=copies, title="Page de test Dell C1660w")
+        print_files([path], dest=dest, copies=copies, title="Page de test Dell C1660w",
+                    extra_options=extra_options)
     finally:
         try:
             os.unlink(path)
