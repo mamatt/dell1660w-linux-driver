@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Téléchargements / installation du pilote Xerox 32 bits
+*.zip
+*.deb
+xerox*
+
+# Temporaires
+tmp/

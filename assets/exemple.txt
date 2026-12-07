@@ -1,0 +1,8 @@
+Dell C1660w — fichier de test texte
+====================================
+
+Si vous lisez ceci imprimé, le flux texte -> PDF -> PostScript de CUPS
+fonctionne vers l'imprimante (Xerox Phaser 6000B).
+
+Pour imprimer ce fichier :
+    dell1660w print assets/exemple.txt

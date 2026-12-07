@@ -1,0 +1,62 @@
+#!/bin/bash
+# ---------------------------------------------------------------------------
+# CUPS backend « hbpl » — Dell C1660w / Xerox Phaser 6000B (HBPL v1.0)
+#
+# Problème résolu : après mise sous tension (ou réveil), l'imprimante met
+# ~30-90 s à être prête. Un job reçu avant est ANNULE par la machine
+# (Job Time-Out 30 s), alors que CUPS affiche « completed successfully ».
+#
+# Comportement : lire le statut web CentreWare IS
+#   http://IP/status/events.htm  (colonne Details, « Ready/Standby » = prêt)
+# et attendre jusqu'à « Ready » (TIMEOUT s) avant de transmettre le job
+# au backend socket d'origine. Toutes les impressions du système (Chrome,
+# GNOME, lp, …) passent donc par cette attente.
+#
+# Usage (device URI de la queue) :   hbpl://192.168.1.x:9100
+# Installation :
+#   sudo install -m 755 <ce-script> /usr/lib/cups/backend/hbpl
+#   lpadmin -p <QUEUE> -v "hbpl://IP:9100"
+# Débogage :
+#   HBPL_DRYRUN=1  → affiche le statut détecté et quitte sans envoyer.
+# ---------------------------------------------------------------------------
+
+TIMEOUT="${HBPL_TIMEOUT:-90}"    # délai max d'attente « Ready » (secondes)
+INTERVAL="${HBPL_INTERVAL:-5}"   # intervalle de sondage (secondes)
+
+uri="${1:-${DEVICE_URI:-}}"
+[ -n "$uri" ] || { echo "hbpl: URI manquante" >&2; exit 7; }
+rest="${uri#*://}"
+ip="${rest%%[:/?]*}"
+port="${rest#*:}"
+[ "$port" = "$rest" ] && port=9100     # pas de port précisé → 9100
+port="${port%%[/?]*}"
+
+log() { logger -t "hbpl-backend" "$*" 2>/dev/null || true; }
+
+if [ -n "$ip" ] && command -v curl >/dev/null 2>&1; then
+    deadline=$(( $(date +%s) + TIMEOUT ))
+    st="injoignable"
+    while [ "$(date +%s)" -lt "$deadline" ]; do
+        raw=$(curl -s --max-time 5 "http://$ip/status/events.htm" 2>/dev/null \
+             | tr '\n' ' ' \
+             | grep -oE '<font size=-1>[^<]*</font>' \
+             | sed -E 's/<[^>]+>//g' | awk 'NF' | tail -1 \
+             | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+        [ -n "$raw" ] && st="$raw"
+        case "$st" in
+            Ready*) break ;;
+        esac
+        log "job ${JOB_ID:-?} (${PRINTER:-?}) : « ${st} » — attente Ready…"
+        sleep "$INTERVAL"
+    done
+    log "job ${JOB_ID:-?} (${PRINTER:-?}) : envoi après attente, statut = « ${st} »"
+    if [ "${HBPL_DRYRUN:-0}" = "1" ]; then
+        echo "hbpl: dryrun — ip=$ip port=$port statut=« $st » (rien n'est envoyé)"
+        exit 0
+    fi
+fi
+
+# Délégation au backend socket d'origine (le stdin du job est hérité).
+args=("$@")
+args[0]="socket://${ip}:${port}"
+exec /usr/lib/cups/backend/socket "${args[@]}"

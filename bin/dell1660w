@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Pointe d'accès : ./bin/dell1660w <commande>
+# Ajoute le répertoire du projet au PYTHONPATH puis délègue à `python3 -m dell1660w`.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(dirname "$HERE")"
+export PYTHONPATH="${ROOT}${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m dell1660w "$@"
